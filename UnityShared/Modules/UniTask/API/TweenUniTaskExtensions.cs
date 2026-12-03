@@ -9,8 +9,14 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.API
 {
     public static class TweenUniTaskExtensions
     {
-        // Call in the same frame as construction for a command-buffer-backed handle.
-        // Cancellation settles only after the whole sequence has stopped writing to its targets.
+        /// <summary>Plays a tween and completes cancellation after its sequence stops writing to its targets.</summary>
+        /// <remarks>
+        /// This overload submits playback through the tween world's default structural command buffer.
+        /// Use a live entity created by an EntityManager factory, or build a deferred handle with the
+        /// default world factory or TweenCollection factory and call this method before that buffer plays back.
+        /// A deferred entity ID belongs to its creating buffer, so handles created by a separate custom
+        /// command buffer are unsupported by this overload, even within the same frame.
+        /// </remarks>
         public static Cysharp.Threading.Tasks.UniTask PlayAsync(this TweenHandle handle, CancellationToken cancellationToken)
         {
             if (handle.IsNull)
