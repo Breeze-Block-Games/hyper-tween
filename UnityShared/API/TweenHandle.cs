@@ -47,10 +47,10 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
             if (!IsNull) GetBuilder().Stop();
         }
 
-        /// <summary>Requests a stop on a resolved entity through its EntityManager.</summary>
+        /// <summary>Requests a stop on a resolved entity if it is still alive.</summary>
         public static void Stop(EntityManager manager, Entity entity)
         {
-            manager.AddComponent<TweenRequestCancel>(entity);
+            if (manager.Exists(entity)) manager.AddComponent<TweenRequestCancel>(entity);
         }
 
         public void Play()
