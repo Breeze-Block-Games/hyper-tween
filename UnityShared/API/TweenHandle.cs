@@ -17,13 +17,10 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
         private readonly Entity _entity;
         private readonly WorldUnmanaged _worldUnmanaged;
 
-        internal readonly bool CreatedInCommandBuffer;
-
-        internal TweenHandle(Entity entity, WorldUnmanaged worldUnmanaged, bool createdInCommandBuffer)
+        internal TweenHandle(Entity entity, WorldUnmanaged worldUnmanaged)
         {
             _entity = entity;
             _worldUnmanaged = worldUnmanaged;
-            CreatedInCommandBuffer = createdInCommandBuffer;
         }
 
         public Entity Entity => _entity;
@@ -42,28 +39,18 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
             return factory.GetBuilder(this);
         }
 
-        /// <summary>Stops this tween and the remaining steps and branches of a sequence.</summary>
-        /// <remarks>Use an EntityManager-created handle to stop playback across frames. A deferred
-        /// handle can be stopped in its creating default structural command buffer before playback.</remarks>
+        /// <summary>Requests a stop for this tween and its remaining sequence members.</summary>
+        /// <remarks>Uses the world's current structural command buffer. Submit a deferred entity
+        /// through its creating buffer before playback, or use a resolved entity.</remarks>
         public void Stop()
         {
-            if (IsNull) return;
-            if (CreatedInCommandBuffer)
-            {
-                GetBuilder().TweenBuilder.DiscardUnplayed(_entity);
-                return;
-            }
-            Stop(World.EntityManager, _entity);
+            if (!IsNull) GetBuilder().Stop();
         }
 
-        /// <summary>Stops a resolved tween entity on the main thread, including its remaining sequence members.</summary>
+        /// <summary>Requests a stop on a resolved entity through its EntityManager.</summary>
         public static void Stop(EntityManager manager, Entity entity)
         {
-            if (!manager.Exists(entity) || !manager.HasComponent<TweenDurationOverflow>(entity)) return;
-            manager.RemoveComponent<TweenRequestPlaying>(entity);
-            manager.RemoveComponent<TweenForceOutput>(entity);
-            if (!manager.HasComponent<TweenPlaying>(entity))
-                manager.AddComponent<TweenRequestDestroy>(entity);
+            manager.AddComponent<TweenRequestCancel>(entity);
         }
 
         public void Play()
@@ -89,8 +76,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
             Timer = 1 << 1,
             Parameter = 1 << 2,
             LocalTransform = 1 << 3,
-            Journaling = 1 << 4,
-            CreatedInCommandBuffer = 1 << 5
+            Journaling = 1 << 4
         }
 
         private readonly Entity _entity;
@@ -115,14 +101,11 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
 
         public bool IsNull => _entity.Equals(Entity.Null);
 
-        internal bool CreatedInCommandBuffer => Has(FeatureFlags.CreatedInCommandBuffer);
-
-        internal TweenHandle(Entity entity, TweenFactory<TBuilder> factory, bool createdInCommandBuffer)
+        internal TweenHandle(Entity entity, TweenFactory<TBuilder> factory)
         {
             _entity = entity;
             _factory = factory;
             _featureFlags = entity.Equals(Entity.Null) ? FeatureFlags.None : FeatureFlags.NonNull;
-            if (createdInCommandBuffer) _featureFlags |= FeatureFlags.CreatedInCommandBuffer;
         }
 
         private TweenHandle(Entity entity, TweenFactory<TBuilder> factory, FeatureFlags featureFlags)
@@ -132,7 +115,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
             _featureFlags = featureFlags;
         }
 
-        public static implicit operator TweenHandle(TweenHandle<TBuilder> b) => new(b._entity, b._factory.TweenBuilder.WorldUnmanaged, b.CreatedInCommandBuffer);
+        public static implicit operator TweenHandle(TweenHandle<TBuilder> b) => new(b._entity, b._factory.TweenBuilder.WorldUnmanaged);
 
         public TweenHandle<TBuilder> EnsureNonNull()
         {

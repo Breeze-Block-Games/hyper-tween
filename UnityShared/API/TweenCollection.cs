@@ -187,7 +187,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
         internal void TrackCreatedEntity(Entity entity, WorldUnmanaged world)
         {
             if (_delimiters->Length != 0)
-                _createdTweens->Add(new CreatedTween { Handle = new TweenHandle(entity, world, createdInCommandBuffer: true) });
+                _createdTweens->Add(new CreatedTween { Handle = new TweenHandle(entity, world) });
         }
 
         internal void MarkDestroyedEntity(Entity entity, WorldUnmanaged world)

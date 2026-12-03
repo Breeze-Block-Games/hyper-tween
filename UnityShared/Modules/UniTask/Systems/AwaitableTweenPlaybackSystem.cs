@@ -24,6 +24,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Systems
             public readonly CancellationToken Token;
             public readonly UniTaskCompletionSource Completion = new();
             public Entity Root;
+            public bool StopRequested;
 
             public Playback(CancellationToken token)
             {
@@ -77,8 +78,11 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Systems
                 if (playback.Root == Entity.Null) continue; // A command buffer still owns the deferred ID.
                 if (!EntityManager.Exists(playback.Root))
                     _finished.Add(entry.Key);
-                else if (playback.Token.IsCancellationRequested)
+                else if (!playback.StopRequested && playback.Token.IsCancellationRequested)
+                {
                     TweenHandle.Stop(EntityManager, playback.Root);
+                    playback.StopRequested = true;
+                }
             }
 
             if (_finished.Count == 0) return;

@@ -428,6 +428,38 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Tests
             Assert.That(_world.EntityManager.Exists(active.Entity), Is.False);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RawCancelRequestDiscardsPendingStepsAndStopsOnlyActiveTweens(bool duringPlayback)
+        {
+            int starts = 0, stops = 0, successors = 0;
+            var first = _factory.CreateTween().WithDuration(2)
+                .InvokeActionOnPlay(_ => ++starts)
+                .InvokeActionOnStop(_ => ++stops);
+            var next = _factory.CreateTween().WithDuration(.1f).InvokeActionOnPlay(_ => ++successors);
+            var sequence = _factory.Serial("hide").Append(first).Append(next).Build();
+            sequence.Play();
+            if (duringPlayback)
+            {
+                Drain();
+                Assert.That(starts, Is.EqualTo(1));
+            }
+
+            // Gameplay code can submit the same tag through an ECB, without using the Stop API.
+            using var commands = new EntityCommandBuffer(Allocator.TempJob);
+            commands.AddComponent<TweenRequestCancel>(sequence.Entity);
+            commands.AddComponent<TweenRequestCancel>(sequence.Entity);
+            commands.Playback(_world.EntityManager);
+            Drain();
+            Tick(3);
+            Drain();
+            Assert.That(starts, Is.EqualTo(duringPlayback ? 1 : 0));
+            Assert.That(stops, Is.EqualTo(duringPlayback ? 1 : 0));
+            Assert.That(successors, Is.Zero);
+            Assert.That(_world.EntityManager.Exists(sequence.Entity), Is.False);
+            Assert.That(_world.EntityManager.Exists(next.Entity), Is.False);
+        }
+
         [Test] public void Serial_LargeFixedStep_PreservesOverflowAcrossSkippedChild()
         {
             var a = _factory.CreateTween().WithDuration(.1f);

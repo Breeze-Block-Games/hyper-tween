@@ -1,4 +1,3 @@
-using BreezeBlockGames.HyperTween.UnityShared.API;
 using BreezeBlockGames.HyperTween.UnityShared.ECS.Sequencing.Components;
 using BreezeBlockGames.HyperTween.UnityShared.ECS.Structural.Components;
 using BreezeBlockGames.HyperTween.UnityShared.ECS.Structural.Systems;
@@ -52,7 +51,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.ECS.Sequencing.Systems
                     if (!manager.HasComponent<TweenSignalJoinOnStop>(child)) continue;
                     manager.RemoveComponent<TweenSignalJoinOnStop>(child);
                     manager.RemoveComponent<TweenPlayOnStop>(child);
-                    TweenHandle.Stop(manager, child);
+                    ProcessTweenCancelRequestsSystem.StopOrDiscard(manager, child);
                     if (manager.HasComponent<TweenStopOnJoin>(child))
                         pending.Add(child);
                 }
