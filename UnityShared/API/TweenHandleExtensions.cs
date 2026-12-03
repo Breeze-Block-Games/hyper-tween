@@ -101,7 +101,9 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
         public static void Stop<TBuilder>(this TweenHandle<TBuilder> handle) where TBuilder : unmanaged, ITweenBuilder
         {
             if (!handle.IsNull)
+            {
                 handle.TweenBuilder.AddComponent<TweenRequestCancel>(handle.Entity);
+            }
         }
 
         internal static TweenHandle<TBuilder> PlayOnPlay<TBuilder>(this TweenHandle<TBuilder> tweenHandle, TweenHandle targetTweenHandle) 

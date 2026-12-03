@@ -7,7 +7,6 @@ using BreezeBlockGames.HyperTween.UnityShared.Journal.Components;
 using BreezeBlockGames.HyperTween.UnityShared.TweenBuilders;
 using BreezeBlockGames.HyperTween.UnityShared.Journal.Systems;
 using Unity.Entities;
-using BreezeBlockGames.HyperTween.UnityShared.ECS.Structural.Components;
 using Unity.Transforms;
 
 namespace BreezeBlockGames.HyperTween.UnityShared.API
@@ -44,13 +43,10 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
         /// through its creating buffer before playback, or use a resolved entity.</remarks>
         public void Stop()
         {
-            if (!IsNull) GetBuilder().Stop();
-        }
-
-        /// <summary>Requests a stop on a resolved entity if it is still alive.</summary>
-        public static void Stop(EntityManager manager, Entity entity)
-        {
-            if (manager.Exists(entity)) manager.AddComponent<TweenRequestCancel>(entity);
+            if (!IsNull)
+            {
+                GetBuilder().Stop();
+            }
         }
 
         public void Play()

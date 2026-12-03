@@ -405,7 +405,9 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Tests
                 commands.Playback(_world.EntityManager);
             }
             else
+            {
                 ((TweenHandle)group).Stop();
+            }
             Drain();
             Assert.That(starts, Is.Zero);
             using var tweens = _world.EntityManager.CreateEntityQuery(typeof(TweenDurationOverflow));
@@ -457,7 +459,6 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Tests
             Assert.That(stops, Is.EqualTo(duringPlayback ? 1 : 0));
             Assert.That(successors, Is.Zero);
             Assert.That(_world.EntityManager.Exists(sequence.Entity), Is.False);
-            Assert.DoesNotThrow(() => TweenHandle.Stop(_world.EntityManager, sequence.Entity));
             Assert.That(_world.EntityManager.Exists(next.Entity), Is.False);
         }
 

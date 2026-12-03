@@ -29,8 +29,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.SequenceBuilders
                     previousTweenHandle.PlayOnStop(subTween);
                     previousTweenHandle.TweenBuilder.AddComponent(previousTweenHandle.Entity, new TweenSignalJoinOnStop
                     {
-                        Target = tweenHandle.Entity,
-                        IntermediateSerialStep = true
+                        Target = tweenHandle.Entity
                     });
                 }
 

@@ -9,6 +9,7 @@ using Unity.Core;
 using Unity.Entities;
 using UnityEngine;
 using BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.API;
+using BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Systems;
 using Cysharp.Threading.Tasks;
 
 namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Tests
@@ -130,7 +131,10 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Tests
                 .Append(factory.CreateTween().WithDuration(.1f))
                 .Append(factory.CreateTween().WithDuration(.2f))
                 .Build();
-            if (cancelBeforePlayback) cancellation.Cancel();
+            if (cancelBeforePlayback)
+            {
+                cancellation.Cancel();
+            }
             var playback = ((TweenHandle)group).PlayAsync(cancellation.Token);
 
             Drain();
@@ -139,6 +143,41 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Tests
             Assert.That(playback.Status, Is.EqualTo(cancelBeforePlayback ? UniTaskStatus.Canceled : UniTaskStatus.Succeeded));
             using var tweens = _world.EntityManager.CreateEntityQuery(typeof(ECS.Update.Components.TweenDurationOverflow));
             Assert.That(tweens.CalculateEntityCount(), Is.Zero);
+        }
+
+        [Test]
+        public void WorldDisposalSettlesPlayBeforeDeferredCommandsMaterialize()
+        {
+            using var cancellation = new CancellationTokenSource();
+            var factory = _world.CreateTweenFactory();
+            var task = factory.CreateTween().WithDuration(1).PlayAsync(cancellation.Token);
+            TearDown();
+            Assert.That(task.Status, Is.EqualTo(UniTaskStatus.Canceled));
+        }
+
+        [Test]
+        public void CompletingOneAwaiterCanQueueAnotherCompletion()
+        {
+            var buffer = _world.GetExistingSystemManaged<TweenCompleteTaskBufferSystem>();
+            var first = new UniTaskCompletionSource();
+            var next = new UniTaskCompletionSource();
+            first.Task.GetAwaiter().OnCompleted(() => buffer.CompleteTask(next));
+            buffer.CompleteTask(first);
+            Drain();
+            Assert.That(next.Task.Status, Is.EqualTo(UniTaskStatus.Succeeded));
+        }
+
+        [Test]
+        public void CancellationAtNaturalStopWinsBeforeCompletionDelivery()
+        {
+            using var cancellation = new CancellationTokenSource();
+            var tween = _factory.CreateTween().WithDuration(.1f);
+            var task = tween.PlayAsync(cancellation.Token);
+            Drain();
+            Tick(.2f);
+            cancellation.Cancel();
+            Drain();
+            Assert.That(task.Status, Is.EqualTo(UniTaskStatus.Canceled));
         }
 
         [Test] public void PlayAsync_CompletesAfterStopAndNullCompletesImmediately()
