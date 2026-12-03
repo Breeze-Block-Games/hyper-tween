@@ -96,6 +96,24 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
             return tweenHandle;
         }
         
+        /// <summary>Stops playback using the original command buffer for a deferred entity.
+        /// Submit before that command buffer plays back.</summary>
+        public static void Stop(this TweenHandle<EntityCommandBufferTweenBuilder> handle)
+        {
+            if (handle.IsNull) return;
+            if (handle.Entity.Index < 0)
+                handle.TweenBuilder.DiscardUnplayed(handle.Entity);
+            else
+                ((TweenHandle)handle).Stop();
+        }
+
+        /// <summary>Stops a resolved tween, or a deferred tween in the current default structural
+        /// command buffer. Use an EntityManager factory for a handle retained across frames.</summary>
+        public static void Stop<TBuilder>(this TweenHandle<TBuilder> handle) where TBuilder : unmanaged, ITweenBuilder
+        {
+            ((TweenHandle)handle).Stop();
+        }
+
         internal static TweenHandle<TBuilder> PlayOnPlay<TBuilder>(this TweenHandle<TBuilder> tweenHandle, TweenHandle targetTweenHandle) 
             where TBuilder : unmanaged, ITweenBuilder
         {

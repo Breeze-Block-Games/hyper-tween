@@ -2,10 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using BreezeBlockGames.HyperTween.UnityShared.API;
-using BreezeBlockGames.HyperTween.UnityShared.ECS.Sequencing.Components;
 using BreezeBlockGames.HyperTween.UnityShared.ECS.Structural.Components;
 using BreezeBlockGames.HyperTween.UnityShared.ECS.Structural.Systems;
-using BreezeBlockGames.HyperTween.UnityShared.ECS.Update.Components;
 using Cysharp.Threading.Tasks;
 using Unity.Collections;
 using Unity.Entities;
@@ -25,8 +23,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Systems
         {
             public readonly CancellationToken Token;
             public readonly UniTaskCompletionSource Completion = new();
-            public readonly List<Entity> Members = new();
-            public bool Stopping;
+            public Entity Root;
 
             public Playback(CancellationToken token)
             {
@@ -67,23 +64,26 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Systems
                 {
                     var id = EntityManager.GetComponentData<TweenPlaybackRequest>(root).Id;
                     EntityManager.RemoveComponent<TweenPlaybackRequest>(root);
-                    StartPlayback(root, _playbacks[id]);
+                    var playback = _playbacks[id];
+                    playback.Root = root;
+                    if (!playback.Token.IsCancellationRequested)
+                        EntityManager.AddComponent<TweenRequestPlaying>(root);
                 }
             }
 
             foreach (var entry in _playbacks)
             {
                 var playback = entry.Value;
-                if (playback.Members.Count == 0) continue; // Creation has not played back yet.
-                if (!playback.Stopping && playback.Token.IsCancellationRequested)
-                    StopPlayback(playback);
-
-                if (!playback.Members.Exists(EntityManager.Exists))
+                if (playback.Root == Entity.Null) continue; // A command buffer still owns the deferred ID.
+                if (!EntityManager.Exists(playback.Root))
                     _finished.Add(entry.Key);
+                else if (playback.Token.IsCancellationRequested)
+                    TweenHandle.Stop(EntityManager, playback.Root);
             }
 
             if (_finished.Count == 0) return;
-            // A continuation can immediately re-lease the same Transform or CanvasGroup.
+            // EndSimulation destroys the root after the stop callbacks and child output systems.
+            // Complete scheduled transform jobs before a continuation can reuse the surface.
             EntityManager.CompleteAllTrackedJobs();
             foreach (var id in _finished)
             {
@@ -95,53 +95,6 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Systems
                     playback.Completion.TrySetResult();
             }
             _finished.Clear();
-        }
-
-        private void StartPlayback(Entity root, Playback playback)
-        {
-            // Capture the existing forward links before play. Earlier serial steps and their links
-            // are destroyed as they finish. Join signals point back to a parent.
-            var seen = new HashSet<Entity>();
-            void Include(Entity entity)
-            {
-                if (seen.Add(entity)) playback.Members.Add(entity);
-            }
-
-            Include(root);
-            for (var index = 0; index < playback.Members.Count; ++index)
-            {
-                var entity = playback.Members[index];
-                if (EntityManager.HasComponent<TweenPlayOnPlay>(entity))
-                    Include(EntityManager.GetComponentData<TweenPlayOnPlay>(entity).Target);
-                if (EntityManager.HasComponent<TweenPlayOnStop>(entity))
-                    Include(EntityManager.GetComponentData<TweenPlayOnStop>(entity).Target);
-                if (EntityManager.HasBuffer<TweenForkOnPlay>(entity))
-                    foreach (var fork in EntityManager.GetBuffer<TweenForkOnPlay>(entity, true))
-                        Include(fork.Target);
-            }
-
-            if (!playback.Token.IsCancellationRequested)
-                EntityManager.AddComponent<TweenRequestPlaying>(root);
-        }
-
-        private void StopPlayback(Playback playback)
-        {
-            playback.Stopping = true;
-            foreach (var entity in playback.Members)
-            {
-                // A finished child can have already entered transform cleanup or disappeared.
-                if (!EntityManager.Exists(entity) || !EntityManager.HasComponent<TweenDurationOverflow>(entity))
-                    continue;
-
-                // Disconnect sequence advancement before the ordinary stop events are dispatched.
-                EntityManager.RemoveComponent<TweenPlayOnStop>(entity);
-                EntityManager.RemoveComponent<TweenSignalJoinOnStop>(entity);
-                EntityManager.RemoveComponent<TweenRequestPlaying>(entity);
-                EntityManager.RemoveComponent<TweenForceOutput>(entity);
-                if (!EntityManager.HasComponent<TweenPlaying>(entity))
-                    EntityManager.AddComponent<TweenRequestDestroy>(entity);
-                // Active leaves take the normal stop path so conflict and Transform registrations retire.
-            }
         }
 
         protected override void OnDestroy()

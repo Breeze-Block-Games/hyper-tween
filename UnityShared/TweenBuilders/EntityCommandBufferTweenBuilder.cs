@@ -1,4 +1,5 @@
 using Unity.Collections;
+using BreezeBlockGames.HyperTween.UnityShared.ECS.Structural.Components;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Entities;
 
@@ -22,6 +23,12 @@ namespace BreezeBlockGames.HyperTween.UnityShared.TweenBuilders
             return new EntityCommandBufferParallelWriterTweenBuilder(WorldUnmanaged, _entityCommandBuffer.AsParallelWriter());
         }
 
+
+        internal void DiscardUnplayed(Entity entity)
+        {
+            _entityCommandBuffer.RemoveComponent<TweenRequestPlaying>(entity);
+            _entityCommandBuffer.AddComponent<TweenRequestDestroy>(entity);
+        }
 
         public Entity CreateEntity()
         {

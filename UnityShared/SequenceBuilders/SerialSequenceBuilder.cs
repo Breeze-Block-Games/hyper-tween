@@ -1,4 +1,5 @@
 using BreezeBlockGames.HyperTween.UnityShared.API;
+using BreezeBlockGames.HyperTween.UnityShared.ECS.Sequencing.Components;
 using BreezeBlockGames.HyperTween.UnityShared.ECS.Update.Components;
 using BreezeBlockGames.HyperTween.UnityShared.TweenBuilders;
 using BreezeBlockGames.HyperTween.UnityShared.Journal.Systems;
@@ -26,6 +27,11 @@ namespace BreezeBlockGames.HyperTween.UnityShared.SequenceBuilders
                 else
                 {
                     previousTweenHandle.PlayOnStop(subTween);
+                    previousTweenHandle.TweenBuilder.AddComponent(previousTweenHandle.Entity, new TweenSignalJoinOnStop
+                    {
+                        Target = tweenHandle.Entity,
+                        IntermediateSerialStep = true
+                    });
                 }
 
                 previousTweenHandle = tweenFactory.GetBuilder(subTween);

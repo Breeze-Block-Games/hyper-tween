@@ -50,6 +50,9 @@ namespace BreezeBlockGames.HyperTween.UnityShared.ECS.Sequencing.Systems
                              .WithAll<TweenOnStop>()
                              .WithEntityAccess())
                 {
+                    if (tweenIncrementGatherOnStop.ValueRO.IntermediateSerialStep)
+                        continue;
+
                     var tweenEntity = tweenIncrementGatherOnStop.ValueRO.Target;
 
                     if (hasTweenJournalAccess && SystemAPI.HasComponent<TweenJournal>(entity))

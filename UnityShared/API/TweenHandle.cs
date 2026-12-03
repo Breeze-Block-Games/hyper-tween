@@ -7,6 +7,7 @@ using BreezeBlockGames.HyperTween.UnityShared.Journal.Components;
 using BreezeBlockGames.HyperTween.UnityShared.TweenBuilders;
 using BreezeBlockGames.HyperTween.UnityShared.Journal.Systems;
 using Unity.Entities;
+using BreezeBlockGames.HyperTween.UnityShared.ECS.Structural.Components;
 using Unity.Transforms;
 
 namespace BreezeBlockGames.HyperTween.UnityShared.API
@@ -36,6 +37,30 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
             where TBuilder : unmanaged, ITweenBuilder
         {
             return factory.GetBuilder(this);
+        }
+
+        /// <summary>Stops this tween and the remaining steps and branches of a sequence.</summary>
+        /// <remarks>Use an EntityManager-created handle to stop playback across frames. A deferred
+        /// handle can be stopped in its creating default structural command buffer before playback.</remarks>
+        public void Stop()
+        {
+            if (IsNull) return;
+            if (_entity.Index < 0)
+            {
+                GetBuilder().TweenBuilder.DiscardUnplayed(_entity);
+                return;
+            }
+            Stop(World.EntityManager, _entity);
+        }
+
+        /// <summary>Stops a resolved tween entity on the main thread, including its remaining sequence members.</summary>
+        public static void Stop(EntityManager manager, Entity entity)
+        {
+            if (!manager.Exists(entity) || !manager.HasComponent<TweenDurationOverflow>(entity)) return;
+            manager.RemoveComponent<TweenRequestPlaying>(entity);
+            manager.RemoveComponent<TweenForceOutput>(entity);
+            if (!manager.HasComponent<TweenPlaying>(entity))
+                manager.AddComponent<TweenRequestDestroy>(entity);
         }
 
         public void Play()
