@@ -101,7 +101,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
         public static void Stop(this TweenHandle<EntityCommandBufferTweenBuilder> handle)
         {
             if (handle.IsNull) return;
-            if (handle.Entity.Index < 0)
+            if (handle.CreatedInCommandBuffer)
                 handle.TweenBuilder.DiscardUnplayed(handle.Entity);
             else
                 ((TweenHandle)handle).Stop();

@@ -17,10 +17,13 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
         private readonly Entity _entity;
         private readonly WorldUnmanaged _worldUnmanaged;
 
-        internal TweenHandle(Entity entity, WorldUnmanaged worldUnmanaged)
+        internal readonly bool CreatedInCommandBuffer;
+
+        internal TweenHandle(Entity entity, WorldUnmanaged worldUnmanaged, bool createdInCommandBuffer)
         {
             _entity = entity;
             _worldUnmanaged = worldUnmanaged;
+            CreatedInCommandBuffer = createdInCommandBuffer;
         }
 
         public Entity Entity => _entity;
@@ -45,7 +48,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
         public void Stop()
         {
             if (IsNull) return;
-            if (_entity.Index < 0)
+            if (CreatedInCommandBuffer)
             {
                 GetBuilder().TweenBuilder.DiscardUnplayed(_entity);
                 return;
@@ -86,7 +89,8 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
             Timer = 1 << 1,
             Parameter = 1 << 2,
             LocalTransform = 1 << 3,
-            Journaling = 1 << 4
+            Journaling = 1 << 4,
+            CreatedInCommandBuffer = 1 << 5
         }
 
         private readonly Entity _entity;
@@ -111,11 +115,14 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
 
         public bool IsNull => _entity.Equals(Entity.Null);
 
-        internal TweenHandle(Entity entity, TweenFactory<TBuilder> factory)
+        internal bool CreatedInCommandBuffer => Has(FeatureFlags.CreatedInCommandBuffer);
+
+        internal TweenHandle(Entity entity, TweenFactory<TBuilder> factory, bool createdInCommandBuffer)
         {
             _entity = entity;
             _factory = factory;
             _featureFlags = entity.Equals(Entity.Null) ? FeatureFlags.None : FeatureFlags.NonNull;
+            if (createdInCommandBuffer) _featureFlags |= FeatureFlags.CreatedInCommandBuffer;
         }
 
         private TweenHandle(Entity entity, TweenFactory<TBuilder> factory, FeatureFlags featureFlags)
@@ -125,7 +132,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
             _featureFlags = featureFlags;
         }
 
-        public static implicit operator TweenHandle(TweenHandle<TBuilder> b) => new(b._entity, b._factory.TweenBuilder.WorldUnmanaged);
+        public static implicit operator TweenHandle(TweenHandle<TBuilder> b) => new(b._entity, b._factory.TweenBuilder.WorldUnmanaged, b.CreatedInCommandBuffer);
 
         public TweenHandle<TBuilder> EnsureNonNull()
         {

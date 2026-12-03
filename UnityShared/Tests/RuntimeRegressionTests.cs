@@ -388,22 +388,44 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Tests
             Assert.That(branchStops, Is.EqualTo(finishFirstStep ? 2 : 0));
         }
 
-        [Test]
-        public void DeferredSequenceStopUsesItsOriginalCommandBuffer()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DeferredSequenceStopUsesItsOriginalCommandBuffer(bool useCustomBuffer)
         {
             using var commands = new EntityCommandBuffer(Allocator.TempJob);
-            var factory = commands.CreateTweenFactory(_world.Unmanaged);
+            var factory = useCustomBuffer ? commands.CreateTweenFactory(_world.Unmanaged) : _world.CreateTweenFactory();
             int starts = 0;
             var group = factory.Parallel("unused")
                 .Append(factory.CreateTween().WithDuration(1).InvokeActionOnPlay(_ => ++starts))
                 .Append(factory.CreateTween().WithDuration(2)).Build();
             group.Play();
-            group.Stop();
-            commands.Playback(_world.EntityManager);
+            if (useCustomBuffer)
+            {
+                group.Stop();
+                commands.Playback(_world.EntityManager);
+            }
+            else
+                ((TweenHandle)group).Stop();
             Drain();
             Assert.That(starts, Is.Zero);
             using var tweens = _world.EntityManager.CreateEntityQuery(typeof(TweenDurationOverflow));
             Assert.That(tweens.CalculateEntityCount(), Is.Zero);
+        }
+
+        [Test]
+        public void CommandBufferBuilderOnResolvedHandleRunsNormalStopCallbacks()
+        {
+            int stops = 0;
+            var active = _factory.CreateTween().WithDuration(3).InvokeActionOnStop(_ => ++stops);
+            active.Play();
+            Drain();
+
+            // Switching builders cannot turn a materialized, playing entity into an unplayed one.
+            var rebound = ((TweenHandle)active).GetBuilder();
+            rebound.Stop();
+            Drain();
+            Assert.That(stops, Is.EqualTo(1));
+            Assert.That(_world.EntityManager.Exists(active.Entity), Is.False);
         }
 
         [Test] public void Serial_LargeFixedStep_PreservesOverflowAcrossSkippedChild()

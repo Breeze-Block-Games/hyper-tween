@@ -27,14 +27,17 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
 
         public TweenHandle<TTweenBuilder> CreateNullTween()
         {
-            return new TweenHandle<TTweenBuilder>(Entity.Null, this);
+            return new TweenHandle<TTweenBuilder>(Entity.Null, this, false);
         }
 
         public TweenHandle<TTweenBuilder> CreateTween(in FixedString64Bytes name = default)
         {
             var tweenHandle = new TweenHandle<TTweenBuilder>(
                 _tweenBuilder.CreateEntity(),
-                this
+                this,
+                typeof(TTweenBuilder) == typeof(EntityCommandBufferTweenBuilder) ||
+                typeof(TTweenBuilder) == typeof(EntityCommandBufferParallelWriterTweenBuilder) ||
+                typeof(TTweenBuilder) == typeof(CollectionTweenBuilder)
             );
 
             if (!name.IsEmpty)
@@ -65,7 +68,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
 
         public TweenHandle<TTweenBuilder> GetBuilder(TweenHandle tweenHandle)
         {
-            return new TweenHandle<TTweenBuilder>(tweenHandle.Entity, this);
+            return new TweenHandle<TTweenBuilder>(tweenHandle.Entity, this, tweenHandle.CreatedInCommandBuffer);
         }
 
         public NativeArray<TweenHandle<TTweenBuilder>> AllocateNativeArray(int capacity, Allocator allocator)
