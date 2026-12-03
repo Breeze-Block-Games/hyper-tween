@@ -11,6 +11,8 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.API
     {
         /// <summary>Plays a tween and completes cancellation after its sequence stops writing to its targets.</summary>
         /// <remarks>
+        /// Stopping runs the normal stop callbacks of active tweens and discards unplayed successors.
+        /// The returned task settles after the owned playback has stopped writing to its targets.
         /// This overload submits playback through the tween world's default structural command buffer.
         /// Use a live entity created by an EntityManager factory, or build a deferred handle with the
         /// default world factory or TweenCollection factory and call this method before that buffer plays back.
@@ -24,7 +26,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.API
                     ? Cysharp.Threading.Tasks.UniTask.FromCanceled(cancellationToken)
                     : Cysharp.Threading.Tasks.UniTask.CompletedTask;
 
-            var system = handle.World.EntityManager.World.GetExistingSystemManaged<CancellableTweenPlaybackSystem>();
+            var system = handle.World.EntityManager.World.GetExistingSystemManaged<AwaitableTweenPlaybackSystem>();
             return system.Play(handle, cancellationToken);
         }
 

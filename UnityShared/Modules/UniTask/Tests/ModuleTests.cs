@@ -54,7 +54,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Tests
         private void Tick(float delta) { _elapsed += delta; _world.SetTime(new TimeData(_elapsed, delta)); _world.Update(); _world.EntityManager.CompleteAllTrackedJobs(); }
         private void Drain() { for (var i=0;i<8;i++) Tick(0); }
         [Test]
-        public void CancelSerialHideSilencesActiveStopAndDiscardsSuccessor()
+        public void StopSerialHideRunsActiveStopAndDiscardsSuccessor()
         {
             using var cancellation = new CancellationTokenSource();
             var first = _factory.CreateTween().WithDuration(1);
@@ -77,10 +77,46 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Tests
             Assert.That(playback.Status, Is.EqualTo(UniTaskStatus.Canceled));
             Tick(3f);
             Drain();
-            Assert.That(firstStop.Task.Status, Is.EqualTo(UniTaskStatus.Pending));
+            Assert.That(firstStop.Task.Status, Is.EqualTo(UniTaskStatus.Succeeded));
             Assert.That(secondStop.Task.Status, Is.EqualTo(UniTaskStatus.Pending));
             Assert.That(_world.EntityManager.Exists(first.Entity), Is.False);
             Assert.That(_world.EntityManager.Exists(second.Entity), Is.False);
+        }
+
+        [Test]
+        public void StopDuringLaterParallelStepStillFindsBothBranches()
+        {
+            using var cancellation = new CancellationTokenSource();
+            var finished = _factory.CreateTween().WithDuration(.1f);
+            var left = _factory.CreateTween().WithDuration(2);
+            var right = _factory.CreateTween().WithDuration(3);
+            var successor = _factory.CreateTween().WithDuration(.2f);
+            var leftStop = new UniTaskCompletionSource();
+            var rightStop = new UniTaskCompletionSource();
+            var successorStop = new UniTaskCompletionSource();
+            left.TweenBuilder.AddComponentObject(left.Entity, new TweenCompleteTaskOnStop { TaskCompletionSource = leftStop });
+            right.TweenBuilder.AddComponentObject(right.Entity, new TweenCompleteTaskOnStop { TaskCompletionSource = rightStop });
+            successor.TweenBuilder.AddComponentObject(successor.Entity, new TweenCompleteTaskOnStop { TaskCompletionSource = successorStop });
+            var parallel = _factory.Parallel("Together").Append(left).Append(right).Build();
+            TweenHandle sequence = _factory.Serial("Hide").Append(finished).Append(parallel).Append(successor).Build();
+            var task = sequence.PlayAsync(cancellation.Token);
+
+            Drain();
+            Tick(.2f);
+            Drain();
+            Assert.That(_world.EntityManager.Exists(finished.Entity), Is.False);
+            Assert.That(_world.EntityManager.HasComponent<TweenPlaying>(left.Entity), Is.True);
+            Assert.That(_world.EntityManager.HasComponent<TweenPlaying>(right.Entity), Is.True);
+
+            cancellation.Cancel();
+            Drain();
+            Assert.That(task.Status, Is.EqualTo(UniTaskStatus.Canceled));
+            Assert.That(leftStop.Task.Status, Is.EqualTo(UniTaskStatus.Succeeded));
+            Assert.That(rightStop.Task.Status, Is.EqualTo(UniTaskStatus.Succeeded));
+            Tick(4f);
+            Drain();
+            Assert.That(successorStop.Task.Status, Is.EqualTo(UniTaskStatus.Pending));
+            Assert.That(_world.EntityManager.Exists(successor.Entity), Is.False);
         }
 
         [TestCase(false)]
@@ -101,8 +137,8 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Tests
             Tick(.3f);
             Drain();
             Assert.That(playback.Status, Is.EqualTo(cancelBeforePlayback ? UniTaskStatus.Canceled : UniTaskStatus.Succeeded));
-            using var canceled = _world.EntityManager.CreateEntityQuery(typeof(TweenCanceled));
-            Assert.That(canceled.CalculateEntityCount(), Is.Zero);
+            using var tweens = _world.EntityManager.CreateEntityQuery(typeof(ECS.Update.Components.TweenDurationOverflow));
+            Assert.That(tweens.CalculateEntityCount(), Is.Zero);
         }
 
         [Test] public void PlayAsync_CompletesAfterStopAndNullCompletesImmediately()

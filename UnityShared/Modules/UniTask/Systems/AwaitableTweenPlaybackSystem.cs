@@ -19,18 +19,18 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Systems
 
     // Process requests between structural iterations, before play/stop triggers are dispatched.
     [UpdateInGroup(typeof(TweenStructuralChangeSystemGroup), OrderFirst = true)]
-    public partial class CancellableTweenPlaybackSystem : SystemBase
+    public partial class AwaitableTweenPlaybackSystem : SystemBase
     {
         private sealed class Playback
         {
-            public readonly TweenPlaybackCancellation Cancellation;
+            public readonly CancellationToken Token;
             public readonly UniTaskCompletionSource Completion = new();
             public readonly List<Entity> Members = new();
             public bool Stopping;
 
             public Playback(CancellationToken token)
             {
-                Cancellation = new TweenPlaybackCancellation { Token = token };
+                Token = token;
             }
         }
 
@@ -47,7 +47,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Systems
 
         internal Cysharp.Threading.Tasks.UniTask Play(TweenHandle handle, CancellationToken token)
         {
-            if (_closing) throw new ObjectDisposedException(nameof(CancellableTweenPlaybackSystem));
+            if (_closing) throw new ObjectDisposedException(nameof(AwaitableTweenPlaybackSystem));
             var playback = new Playback(token);
             var id = ++_nextId;
             // The creating command buffer remaps deferred entity IDs, including all sequence edges.
@@ -75,7 +75,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Systems
             {
                 var playback = entry.Value;
                 if (playback.Members.Count == 0) continue; // Creation has not played back yet.
-                if (!playback.Stopping && playback.Cancellation.Token.IsCancellationRequested)
+                if (!playback.Stopping && playback.Token.IsCancellationRequested)
                     StopPlayback(playback);
 
                 if (!playback.Members.Exists(EntityManager.Exists))
@@ -89,8 +89,8 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Systems
             {
                 var playback = _playbacks[id];
                 _playbacks.Remove(id);
-                if (playback.Cancellation.Token.IsCancellationRequested)
-                    playback.Completion.TrySetCanceled(playback.Cancellation.Token);
+                if (playback.Token.IsCancellationRequested)
+                    playback.Completion.TrySetCanceled(playback.Token);
                 else
                     playback.Completion.TrySetResult();
             }
@@ -99,18 +99,28 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Systems
 
         private void StartPlayback(Entity root, Playback playback)
         {
-            var seen = new HashSet<Entity> { root };
-            playback.Members.Add(root);
+            // Capture the existing forward links before play. Earlier serial steps and their links
+            // are destroyed as they finish. Join signals point back to a parent.
+            var seen = new HashSet<Entity>();
+            void Include(Entity entity)
+            {
+                if (seen.Add(entity)) playback.Members.Add(entity);
+            }
+
+            Include(root);
             for (var index = 0; index < playback.Members.Count; ++index)
             {
                 var entity = playback.Members[index];
-                EntityManager.AddComponentObject(entity, playback.Cancellation);
-                if (!EntityManager.HasBuffer<TweenSequenceChild>(entity)) continue;
-                foreach (var child in EntityManager.GetBuffer<TweenSequenceChild>(entity, true))
-                    if (seen.Add(child.Entity)) playback.Members.Add(child.Entity);
+                if (EntityManager.HasComponent<TweenPlayOnPlay>(entity))
+                    Include(EntityManager.GetComponentData<TweenPlayOnPlay>(entity).Target);
+                if (EntityManager.HasComponent<TweenPlayOnStop>(entity))
+                    Include(EntityManager.GetComponentData<TweenPlayOnStop>(entity).Target);
+                if (EntityManager.HasBuffer<TweenForkOnPlay>(entity))
+                    foreach (var fork in EntityManager.GetBuffer<TweenForkOnPlay>(entity, true))
+                        Include(fork.Target);
             }
 
-            if (!playback.Cancellation.Token.IsCancellationRequested)
+            if (!playback.Token.IsCancellationRequested)
                 EntityManager.AddComponent<TweenRequestPlaying>(root);
         }
 
@@ -123,10 +133,9 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Systems
                 if (!EntityManager.Exists(entity) || !EntityManager.HasComponent<TweenDurationOverflow>(entity))
                     continue;
 
-                EntityManager.AddComponent<TweenCanceled>(entity);
+                // Disconnect sequence advancement before the ordinary stop events are dispatched.
                 EntityManager.RemoveComponent<TweenPlayOnStop>(entity);
                 EntityManager.RemoveComponent<TweenSignalJoinOnStop>(entity);
-                EntityManager.RemoveComponent<TweenDestroyTargetOnStop>(entity);
                 EntityManager.RemoveComponent<TweenRequestPlaying>(entity);
                 EntityManager.RemoveComponent<TweenForceOutput>(entity);
                 if (!EntityManager.HasComponent<TweenPlaying>(entity))
