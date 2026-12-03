@@ -2,6 +2,9 @@
 using BreezeBlockGames.HyperTween.UnityShared.API;
 using BreezeBlockGames.HyperTween.UnityShared.TweenBuilders;
 using NUnit.Framework;
+using System.Threading;
+using BreezeBlockGames.HyperTween.UnityShared.Auto.Components;
+using BreezeBlockGames.HyperTween.UnityShared.ECS.Structural.Components;
 using Unity.Core;
 using Unity.Entities;
 using UnityEngine;
@@ -50,6 +53,58 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Tests
         }
         private void Tick(float delta) { _elapsed += delta; _world.SetTime(new TimeData(_elapsed, delta)); _world.Update(); _world.EntityManager.CompleteAllTrackedJobs(); }
         private void Drain() { for (var i=0;i<8;i++) Tick(0); }
+        [Test]
+        public void CancelSerialHideSilencesActiveStopAndDiscardsSuccessor()
+        {
+            using var cancellation = new CancellationTokenSource();
+            var first = _factory.CreateTween().WithDuration(1);
+            var second = _factory.CreateTween().WithDuration(1);
+            var firstStop = new UniTaskCompletionSource();
+            var secondStop = new UniTaskCompletionSource();
+            first.TweenBuilder.AddComponentObject(first.Entity, new TweenCompleteTaskOnStop { TaskCompletionSource = firstStop });
+            second.TweenBuilder.AddComponentObject(second.Entity, new TweenCompleteTaskOnStop { TaskCompletionSource = secondStop });
+            TweenHandle sequence = _factory.Serial("Hide").Append(first).Append(second).Build();
+
+            var playback = sequence.PlayAsync(cancellation.Token);
+            Tick(.1f);
+            Drain();
+            Assert.That(_world.EntityManager.HasComponent<TweenPlaying>(first.Entity), Is.True);
+            Assert.That(_world.EntityManager.HasComponent<TweenPlaying>(second.Entity), Is.False);
+
+            cancellation.Cancel();
+            Tick(.1f);
+            Drain();
+            Assert.That(playback.Status, Is.EqualTo(UniTaskStatus.Canceled));
+            Tick(3f);
+            Drain();
+            Assert.That(firstStop.Task.Status, Is.EqualTo(UniTaskStatus.Pending));
+            Assert.That(secondStop.Task.Status, Is.EqualTo(UniTaskStatus.Pending));
+            Assert.That(_world.EntityManager.Exists(first.Entity), Is.False);
+            Assert.That(_world.EntityManager.Exists(second.Entity), Is.False);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DeferredCollectionPlaybackSettlesAndReleasesEveryMember(bool cancelBeforePlayback)
+        {
+            using var collection = TweenCollection.Create();
+            using var cancellation = new CancellationTokenSource();
+            var factory = collection.CreateTweenFactory();
+            var group = factory.Parallel("Together")
+                .Append(factory.CreateTween().WithDuration(.1f))
+                .Append(factory.CreateTween().WithDuration(.2f))
+                .Build();
+            if (cancelBeforePlayback) cancellation.Cancel();
+            var playback = ((TweenHandle)group).PlayAsync(cancellation.Token);
+
+            Drain();
+            Tick(.3f);
+            Drain();
+            Assert.That(playback.Status, Is.EqualTo(cancelBeforePlayback ? UniTaskStatus.Canceled : UniTaskStatus.Succeeded));
+            using var canceled = _world.EntityManager.CreateEntityQuery(typeof(TweenCanceled));
+            Assert.That(canceled.CalculateEntityCount(), Is.Zero);
+        }
+
         [Test] public void PlayAsync_CompletesAfterStopAndNullCompletesImmediately()
         {
             var task = _factory.CreateTween().WithDuration(.1f).PlayAsync();

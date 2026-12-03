@@ -317,19 +317,23 @@ public class TweenInvokeSystemGenerator : ISourceGenerator
         var initBufferIndex = interfaceConfig.IsBuffered ? $"var bufferIndex = 0;\n" : "";
         var incrementBufferIndex = interfaceConfig.IsBuffered ? $"bufferIndex++;\n" : "";
 
+        const string readCancellation = "chunk.Has<TweenPlaybackCancellation>() ? state.EntityManager.GetComponentObject<TweenPlaybackCancellation>(tweenEntity) : null";
         var bufferInits = interfaceConfig.IsBuffered ? string.Join("\n", invokeMethodParameters
             .Zip(Enumerable.Range(0, invokeMethodParameters.Length), (parameter, i) => (parameter, i))
             .Select(tuple => tuple.parameter.GetInitBuffer(tuple.i))
+            .Append("var cancellation_Buffer = ArrayPool<TweenPlaybackCancellation>.Shared.Rent(bufferSize);")
             .Append($"var invoke_Buffer = ArrayPool<{invokeComponentName}>.Shared.Rent(bufferSize);")) : "";
 
         var bufferDisposes = interfaceConfig.IsBuffered ? string.Join("\n", invokeMethodParameters
             .Zip(Enumerable.Range(0, invokeMethodParameters.Length), (parameter, i) => (parameter, i))
             .Select(tuple => tuple.parameter.GetDisposeBuffer(tuple.i))
-            .Append($"ArrayPool<{invokeComponentName}>.Shared.Return(invoke_Buffer);")) : "";
+            .Append("ArrayPool<TweenPlaybackCancellation>.Shared.Return(cancellation_Buffer, clearArray: true);")
+            .Append($"ArrayPool<{invokeComponentName}>.Shared.Return(invoke_Buffer, clearArray: true);")) : "";
 
         var bufferWrites = interfaceConfig.IsBuffered ? string.Join("\n", invokeMethodParameters
             .Zip(Enumerable.Range(0, invokeMethodParameters.Length), (parameter, i) => (parameter, i))
             .Select(tuple => tuple.parameter.GetWriteToBuffer(tuple.i))
+            .Append($"cancellation_Buffer[bufferIndex] = {readCancellation};")
             .Append($"invoke_Buffer[bufferIndex] = invokeComponent;")) : "";
 
         var bufferReads = interfaceConfig.IsBuffered ? string.Join("\n", invokeMethodParameters
@@ -337,7 +341,9 @@ public class TweenInvokeSystemGenerator : ISourceGenerator
             .Select(tuple => tuple.parameter.GetReadFromBuffer(tuple.i))
             .Append($"var invokeComponent = invoke_Buffer[bufferIndex];")) : "";
 
-        var nonBufferedInvoke = interfaceConfig.IsBuffered ? "" : $"invokeComponent.Invoke({invokeParams});\n";
+        var nonBufferedInvoke = interfaceConfig.IsBuffered ? "" : isManaged
+            ? $"if (({readCancellation})?.Token.IsCancellationRequested != true) invokeComponent.Invoke({invokeParams});\n"
+            : $"invokeComponent.Invoke({invokeParams});\n";
 
         var usings = string.Join("\n", invokeMethodParameters
             .Zip(Enumerable.Range(0, invokeMethodParameters.Length), (parameter, i) => (parameter, i))
@@ -354,6 +360,7 @@ public class TweenInvokeSystemGenerator : ISourceGenerator
             iterateBuffer = $$"""
                               for(bufferIndex = 0; bufferIndex < bufferSize ; bufferIndex++)
                               {
+                                if (cancellation_Buffer[bufferIndex]?.Token.IsCancellationRequested == true) continue;
                                 {{bufferReads}}
                                 invokeComponent.Invoke({{invokeParams}});
                               }
@@ -477,7 +484,8 @@ public class TweenInvokeSystemGenerator : ISourceGenerator
                                    private void OnCreate(ref SystemState state)
                                    {
                                        var entityQueryBuilder = new EntityQueryBuilder(Allocator.Temp)
-                                           .WithAll<{{invokeComponentName}}>();
+                                           .WithAll<{{invokeComponentName}}>()
+                                           .WithNone<TweenCanceled>();
                                        
                                        {{triggerQuery}}
                                        {{query}}
@@ -573,7 +581,8 @@ public class TweenInvokeSystemGenerator : ISourceGenerator
                                    private void OnCreate(ref SystemState state)
                                    {
                                        var entityQueryBuilder = new EntityQueryBuilder(Allocator.Temp)
-                                           .WithAll<{{invokeComponentName}}>();
+                                           .WithAll<{{invokeComponentName}}>()
+                                           .WithNone<TweenCanceled>();
                                        
                                        {{triggerQuery}}
                                        {{query}}
