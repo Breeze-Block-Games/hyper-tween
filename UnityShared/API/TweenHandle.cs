@@ -38,6 +38,17 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
             return factory.GetBuilder(this);
         }
 
+        /// <summary>Requests a stop for this tween and its remaining sequence members.</summary>
+        /// <remarks>Uses the world's current structural command buffer. Submit a deferred entity
+        /// through its creating buffer before playback, or use a resolved entity.</remarks>
+        public void Stop()
+        {
+            if (!IsNull)
+            {
+                GetBuilder().Stop();
+            }
+        }
+
         public void Play()
         {
             if (IsNull)

@@ -96,6 +96,16 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
             return tweenHandle;
         }
         
+        /// <summary>Submits a stop request through the current builder, including its original
+        /// command buffer for a deferred tween. Use a command-buffer builder before its playback.</summary>
+        public static void Stop<TBuilder>(this TweenHandle<TBuilder> handle) where TBuilder : unmanaged, ITweenBuilder
+        {
+            if (!handle.IsNull)
+            {
+                handle.TweenBuilder.AddComponent<TweenRequestStop>(handle.Entity);
+            }
+        }
+
         internal static TweenHandle<TBuilder> PlayOnPlay<TBuilder>(this TweenHandle<TBuilder> tweenHandle, TweenHandle targetTweenHandle) 
             where TBuilder : unmanaged, ITweenBuilder
         {

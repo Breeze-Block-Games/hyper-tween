@@ -48,6 +48,9 @@ namespace BreezeBlockGames.HyperTween.UnityShared.ECS.Sequencing.Systems
                 foreach (var (tweenIncrementGatherOnStop, tweenDurationOverflow, entity) in SystemAPI
                              .Query<RefRO<TweenSignalJoinOnStop>, RefRO<TweenDurationOverflow>>()
                              .WithAll<TweenOnStop>()
+                             // A serial step with a successor advances that step. Only the last
+                             // step supplies the serial parent's completion and duration overflow.
+                             .WithNone<TweenPlayOnStop>()
                              .WithEntityAccess())
                 {
                     var tweenEntity = tweenIncrementGatherOnStop.ValueRO.Target;

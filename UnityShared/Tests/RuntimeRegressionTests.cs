@@ -356,6 +356,112 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Tests
             Tick(.25f); Drain(); Tick(.25f); Drain();
             Assert.That(plays, Is.EqualTo(1)); Assert.That(stops, Is.EqualTo(1));
         }
+        [TestCase(false)]
+        [TestCase(true)]
+        public void StoppingSequenceStopsActiveChildrenAndDiscardsLaterSteps(bool finishFirstStep)
+        {
+            var first = _factory.CreateTween().WithDuration(.2f);
+            int branchStops = 0, successorStarts = 0;
+            var left = _factory.CreateTween().WithDuration(2).InvokeActionOnStop(_ => ++branchStops);
+            var right = _factory.CreateTween().WithDuration(3).InvokeActionOnStop(_ => ++branchStops);
+            var branches = _factory.Parallel("branches").Append(left).Append(right).Build();
+            var last = _factory.CreateTween().WithDuration(.1f).InvokeActionOnPlay(_ => ++successorStarts);
+            var sequence = _factory.Serial("hide").Append(first).Append(branches).Append(last).Build();
+            sequence.Play();
+            Drain();
+            if (finishFirstStep)
+            {
+                Tick(.3f);
+                Drain();
+                Assert.That(_world.EntityManager.Exists(first.Entity), Is.False);
+                Assert.That(_world.EntityManager.HasComponent<TweenPlaying>(left.Entity), Is.True);
+            }
+
+            _world.EntityManager.RemoveComponent<TweenRequestPlaying>(sequence.Entity);
+            Drain();
+            Assert.That(_world.EntityManager.Exists(left.Entity), Is.False);
+            Assert.That(_world.EntityManager.Exists(right.Entity), Is.False);
+            Assert.That(_world.EntityManager.Exists(last.Entity), Is.False);
+            Tick(4);
+            Drain();
+            Assert.That(successorStarts, Is.Zero);
+            Assert.That(branchStops, Is.EqualTo(finishFirstStep ? 2 : 0));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DeferredSequenceStopUsesItsOriginalCommandBuffer(bool useCustomBuffer)
+        {
+            using var commands = new EntityCommandBuffer(Allocator.TempJob);
+            var factory = useCustomBuffer ? commands.CreateTweenFactory(_world.Unmanaged) : _world.CreateTweenFactory();
+            int starts = 0;
+            var group = factory.Parallel("unused")
+                .Append(factory.CreateTween().WithDuration(1).InvokeActionOnPlay(_ => ++starts))
+                .Append(factory.CreateTween().WithDuration(2)).Build();
+            group.Play();
+            if (useCustomBuffer)
+            {
+                group.Stop();
+                commands.Playback(_world.EntityManager);
+            }
+            else
+            {
+                ((TweenHandle)group).Stop();
+            }
+            Drain();
+            Assert.That(starts, Is.Zero);
+            using var tweens = _world.EntityManager.CreateEntityQuery(typeof(TweenDurationOverflow));
+            Assert.That(tweens.CalculateEntityCount(), Is.Zero);
+        }
+
+        [Test]
+        public void CommandBufferBuilderOnResolvedHandleRunsNormalStopCallbacks()
+        {
+            int stops = 0;
+            var active = _factory.CreateTween().WithDuration(3).InvokeActionOnStop(_ => ++stops);
+            active.Play();
+            Drain();
+
+            // Switching builders cannot turn a materialized, playing entity into an unplayed one.
+            var rebound = ((TweenHandle)active).GetBuilder();
+            rebound.Stop();
+            Drain();
+            Assert.That(stops, Is.EqualTo(1));
+            Assert.That(_world.EntityManager.Exists(active.Entity), Is.False);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RawStopRequestDiscardsPendingStepsAndStopsOnlyActiveTweens(bool duringPlayback)
+        {
+            int starts = 0, stops = 0, successors = 0;
+            var first = _factory.CreateTween().WithDuration(2)
+                .InvokeActionOnPlay(_ => ++starts)
+                .InvokeActionOnStop(_ => ++stops);
+            var next = _factory.CreateTween().WithDuration(.1f).InvokeActionOnPlay(_ => ++successors);
+            var sequence = _factory.Serial("hide").Append(first).Append(next).Build();
+            sequence.Play();
+            if (duringPlayback)
+            {
+                Drain();
+                Assert.That(starts, Is.EqualTo(1));
+            }
+
+            // Gameplay code can submit the same tag through an ECB, without using the Stop API.
+            using var commands = new EntityCommandBuffer(Allocator.TempJob);
+            commands.AddComponent<TweenRequestStop>(sequence.Entity);
+            commands.AddComponent<TweenRequestStop>(sequence.Entity);
+            commands.Playback(_world.EntityManager);
+            Drain();
+            Tick(3);
+            Drain();
+            Assert.That(starts, Is.EqualTo(duringPlayback ? 1 : 0));
+            Assert.That(stops, Is.EqualTo(duringPlayback ? 1 : 0));
+            Assert.That(successors, Is.Zero);
+            Assert.That(_world.EntityManager.Exists(sequence.Entity), Is.False);
+            Assert.That(_world.EntityManager.Exists(next.Entity), Is.False);
+        }
+
         [Test] public void Serial_LargeFixedStep_PreservesOverflowAcrossSkippedChild()
         {
             var a = _factory.CreateTween().WithDuration(.1f);
