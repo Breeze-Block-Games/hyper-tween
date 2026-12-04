@@ -8,7 +8,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.ECS.Sequencing.Systems
 {
     // Unlink successors before the stop events that would otherwise launch them.
     [UpdateInGroup(typeof(TweenStructuralChangeSystemGroup))]
-    [UpdateBefore(typeof(ProcessTweenCancelRequestsSystem))]
+    [UpdateBefore(typeof(ProcessTweenStopRequestsSystem))]
     internal partial struct StopSequenceChildrenSystem : ISystem
     {
         private EntityQuery _stoppedSequences;
@@ -16,9 +16,9 @@ namespace BreezeBlockGames.HyperTween.UnityShared.ECS.Sequencing.Systems
 
         public void OnCreate(ref SystemState state)
         {
-            // Additional queries are alternatives: explicit cancel/discard, or removal of play from a running root.
+            // Additional queries are alternatives: explicit stop/discard, or removal of play from a running root.
             _stoppedSequences = new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<TweenStopOnJoin>().WithAny<TweenRequestCancel, TweenRequestDestroy>()
+                .WithAll<TweenStopOnJoin>().WithAny<TweenRequestStop, TweenRequestDestroy>()
                 .AddAdditionalQuery().WithAll<TweenStopOnJoin, TweenPlaying>().WithNone<TweenRequestPlaying>()
                 .Build(ref state);
             _joinLinks = new EntityQueryBuilder(Allocator.Temp).WithAll<TweenSignalJoinOnStop>().Build(ref state);
@@ -65,7 +65,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.ECS.Sequencing.Systems
                     }
                     manager.RemoveComponent<TweenSignalJoinOnStop>(child);
                     manager.RemoveComponent<TweenPlayOnStop>(child);
-                    manager.AddComponent<TweenRequestCancel>(child);
+                    manager.AddComponent<TweenRequestStop>(child);
                     if (manager.HasComponent<TweenStopOnJoin>(child))
                     {
                         pending.Add(child);

@@ -27,6 +27,8 @@ namespace BreezeBlockGames.HyperTween.UnityShared.SequenceBuilders
                 else
                 {
                     previousTweenHandle.PlayOnStop(subTween);
+                    // Keep a link to the sequence so Stop can find this step after predecessors retire.
+                    // Only the final step signals normal completion.
                     previousTweenHandle.TweenBuilder.AddComponent(previousTweenHandle.Entity, new TweenSignalJoinOnStop
                     {
                         Target = tweenHandle.Entity

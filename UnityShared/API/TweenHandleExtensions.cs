@@ -102,7 +102,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.API
         {
             if (!handle.IsNull)
             {
-                handle.TweenBuilder.AddComponent<TweenRequestCancel>(handle.Entity);
+                handle.TweenBuilder.AddComponent<TweenRequestStop>(handle.Entity);
             }
         }
 

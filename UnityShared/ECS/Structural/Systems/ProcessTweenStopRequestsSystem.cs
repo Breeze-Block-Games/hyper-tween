@@ -7,7 +7,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.ECS.Structural.Systems
 {
     [UpdateInGroup(typeof(TweenStructuralChangeSystemGroup))]
     [UpdateBefore(typeof(AddTweenOnPlayStopSystem))]
-    internal partial struct ProcessTweenCancelRequestsSystem : ISystem
+    internal partial struct ProcessTweenStopRequestsSystem : ISystem
     {
         private EntityQuery _requests;
         private EntityQuery _tweens;
@@ -15,11 +15,11 @@ namespace BreezeBlockGames.HyperTween.UnityShared.ECS.Structural.Systems
 
         public void OnCreate(ref SystemState state)
         {
-            _requests = state.GetEntityQuery(ComponentType.ReadOnly<TweenRequestCancel>());
+            _requests = state.GetEntityQuery(ComponentType.ReadOnly<TweenRequestStop>());
             _tweens = new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<TweenRequestCancel, TweenDurationOverflow>().Build(ref state);
+                .WithAll<TweenRequestStop, TweenDurationOverflow>().Build(ref state);
             _unplayed = new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<TweenRequestCancel, TweenDurationOverflow>().WithNone<TweenPlaying>().Build(ref state);
+                .WithAll<TweenRequestStop, TweenDurationOverflow>().WithNone<TweenPlaying>().Build(ref state);
             state.RequireForUpdate(_requests);
         }
 
@@ -29,7 +29,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.ECS.Structural.Systems
             manager.AddComponent<TweenRequestDestroy>(_unplayed);
             manager.RemoveComponent<TweenRequestPlaying>(_tweens);
             manager.RemoveComponent<TweenForceOutput>(_tweens);
-            manager.RemoveComponent<TweenRequestCancel>(_requests);
+            manager.RemoveComponent<TweenRequestStop>(_requests);
         }
     }
 }

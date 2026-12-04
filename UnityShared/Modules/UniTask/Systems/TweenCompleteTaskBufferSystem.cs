@@ -43,9 +43,9 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Systems
                 }
                 if (completion.CancellationToken.IsCancellationRequested)
                 {
-                    EntityManager.AddComponent<TweenRequestCancel>(root);
+                    EntityManager.AddComponent<TweenRequestStop>(root);
                 }
-                if (EntityManager.HasComponent<TweenRequestCancel>(root) && !EntityManager.HasComponent<TweenPlaying>(root))
+                if (EntityManager.HasComponent<TweenRequestStop>(root) && !EntityManager.HasComponent<TweenPlaying>(root))
                 {
                     // A discarded, unplayed tween will never emit OnStop.
                     CompleteTask(root, completion.TaskCompletionSource, completion.CancellationToken);

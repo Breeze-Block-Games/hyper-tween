@@ -432,7 +432,7 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Tests
 
         [TestCase(false)]
         [TestCase(true)]
-        public void RawCancelRequestDiscardsPendingStepsAndStopsOnlyActiveTweens(bool duringPlayback)
+        public void RawStopRequestDiscardsPendingStepsAndStopsOnlyActiveTweens(bool duringPlayback)
         {
             int starts = 0, stops = 0, successors = 0;
             var first = _factory.CreateTween().WithDuration(2)
@@ -449,8 +449,8 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Tests
 
             // Gameplay code can submit the same tag through an ECB, without using the Stop API.
             using var commands = new EntityCommandBuffer(Allocator.TempJob);
-            commands.AddComponent<TweenRequestCancel>(sequence.Entity);
-            commands.AddComponent<TweenRequestCancel>(sequence.Entity);
+            commands.AddComponent<TweenRequestStop>(sequence.Entity);
+            commands.AddComponent<TweenRequestStop>(sequence.Entity);
             commands.Playback(_world.EntityManager);
             Drain();
             Tick(3);
