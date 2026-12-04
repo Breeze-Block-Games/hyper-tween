@@ -53,20 +53,15 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Systems
                 }
             }
 
-            bool jobsDrained = false;
             // Snapshot the count: completing a task can synchronously enqueue another completion.
             for (int remaining = _completions.Count; remaining > 0; remaining--)
             {
                 var entry = _completions.Dequeue();
+                // EndSimulation ECB playback retires the entity after the tween has stopped.
                 if (entry.Entity != Entity.Null && EntityManager.Exists(entry.Entity))
                 {
                     _completions.Enqueue(entry);
                     continue;
-                }
-                if (!jobsDrained)
-                {
-                    EntityManager.CompleteAllTrackedJobs();
-                    jobsDrained = true;
                 }
                 if (entry.Token.IsCancellationRequested)
                 {
@@ -81,7 +76,6 @@ namespace BreezeBlockGames.HyperTween.UnityShared.Modules.UniTask.Systems
 
         protected override void OnDestroy()
         {
-            EntityManager.CompleteAllTrackedJobs();
             _worldLifetime.Cancel();
             _worldLifetime.Dispose();
             _completions.Clear();
